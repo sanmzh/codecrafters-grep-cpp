@@ -19,6 +19,11 @@ bool match_pattern(const std::string& input_line, const std::string& pattern) {
         }
         return input_line.find(pattern) != std::string::npos;
     }
+    // 处理正字符组[xyz]
+    else if (pattern.length() >= 3 && pattern[0] == '[' && pattern[pattern.length() - 1] == ']') {
+        std::string characters = pattern.substr(1, pattern.length() - 2);
+        return input_line.find_first_of(characters) != std::string::npos;
+    }
     else {
         throw std::runtime_error("Unhandled pattern " + pattern);
     }
