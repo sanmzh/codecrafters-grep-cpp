@@ -3,14 +3,14 @@
 
 // 判断输入行是否匹配模式
 bool match_pattern(const std::string& input_line, const std::string& pattern) {
-    // 如果模式长度为2，则直接在输入行中查找模式
-    if (pattern.length() == 2) {
-        return input_line.find(pattern) != std::string::npos;
-    }
     // 如果模式为 "\\d"，则匹配数字
-    else if (pattern == "\\d") {
+    if (pattern == "\\d") {
         // match digits
         return input_line.find_first_of("0123456789") != std::string::npos;
+    }
+    // 如果模式长度为2，则直接在输入行中查找模式
+    else if (pattern.length() == 2) {
+        return input_line.find(pattern) != std::string::npos;
     }
     else {
         throw std::runtime_error("Unhandled pattern " + pattern);
@@ -35,6 +35,7 @@ int main(int argc, char* argv[]) {
     std::string flag = argv[1];
     // 获取第二个参数作为pattern
     std::string pattern = argv[2];
+
 
     // 检查flag是否为"-E"
     if (flag != "-E") {
