@@ -5,7 +5,9 @@
             "includePath": [
                 "${workspaceFolder}/**",
                 "/usr/include/c++/13",
-                "/usr/include"
+                "/usr/include",
+                "/usr/include/clang/",
+                "/usr/include/x86_64-linux-gnu/c++/13"
             ],
             "defines": [],
             "compilerPath": "/usr/bin/clang",
