@@ -19,10 +19,24 @@ bool match_pattern(const std::string& input_line, const std::string& pattern) {
         }
         return input_line.find(pattern) != std::string::npos;
     }
-    // 处理正字符组[xyz]
+    // 处理字符组[xyz]
     else if (pattern.length() >= 3 && pattern[0] == '[' && pattern[pattern.length() - 1] == ']') {
-        std::string characters = pattern.substr(1, pattern.length() - 2);
-        return input_line.find_first_of(characters) != std::string::npos;
+        // 检查是否为负字符组[^xyz]
+        if (pattern.length() >= 4 && pattern[1] == '^') {
+            std::string characters = pattern.substr(2, pattern.length() - 3);
+            // 检查是否 input_line 中是否至少有一个字符不在负字符组[xyz]中
+            for (char c : input_line) {
+                if (characters.find(c) == std::string::npos) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        // 处理正字符组[xyz]
+        else {
+            std::string characters = pattern.substr(1, pattern.length() - 2);
+            return input_line.find_first_of(characters) != std::string::npos;
+        }
     }
     else {
         throw std::runtime_error("Unhandled pattern " + pattern);
