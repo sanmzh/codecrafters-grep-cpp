@@ -13,6 +13,10 @@ bool match_pattern(const std::string& input_line, const std::string& pattern) {
         if (pattern == "\\d") {
            return input_line.find_first_of("0123456789") != std::string::npos;
         }
+        // 如果模式为 "\\w"，则 matches any alphanumeric character (a-z, A-Z, 0-9, _).
+        if (pattern == "\\w") {
+            return input_line.find_first_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos;
+        }
         return input_line.find(pattern) != std::string::npos;
     }
     else {
