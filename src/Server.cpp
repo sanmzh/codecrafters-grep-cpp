@@ -3,13 +3,16 @@
 
 // 判断输入行是否匹配模式
 bool match_pattern(const std::string& input_line, const std::string& pattern) {
-    // 如果模式为 "\\d"，则匹配数字
-    if (pattern == "\\d") {
-        // match digits
-        return input_line.find_first_of("0123456789") != std::string::npos;
+    // 如果模式长度为1，则直接在输入行中查找模式
+    if (pattern.length() == 1) {
+        return input_line.find(pattern) != std::string::npos;
     }
     // 如果模式长度为2，则直接在输入行中查找模式
-    else if (pattern.length() == 2) {
+    if (pattern.length() == 2) {
+        // 如果模式为 "\\d"，则匹配数字
+        if (pattern == "\\d") {
+           return input_line.find_first_of("0123456789") != std::string::npos;
+        }
         return input_line.find(pattern) != std::string::npos;
     }
     else {
@@ -23,7 +26,7 @@ int main(int argc, char* argv[]) {
     std::cerr << std::unitbuf;
 
     // You can use print statements as follows for debugging, they'll be visible when running tests.
-    std::cerr << "Logs from your program will appear here" << std::endl;
+    // std::cerr << "Logs from your program will appear here" << std::endl;
 
     // 检查是否输入了两个参数
     if (argc != 3) {
