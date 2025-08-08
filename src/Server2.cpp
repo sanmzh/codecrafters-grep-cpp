@@ -13,14 +13,19 @@ enum class TokenType {
     NegativeCharacterGroup, // [^] 否定字符组
     StartOfLine,    // ^ 行首锚点
     EndOfLine,      // $ 行尾锚点
+    OneorMore,       // + 一次或多次
 };
 
 struct Token {
     TokenType type;
     char value;     // 用于 Literal
     std::unordered_map<char, bool> char_group;      // 用于 []
+    Token* quantified_token; // 用于量词, 指向被量词修饰的Token
 
-    Token(TokenType type, char value = '\0') : type(type), value(value) { }
+    Token(TokenType type, char value = '\0') : type(type), value(value), quantified_token(nullptr) { }
+
+    // 用于构造量词
+    Token(TokenType type, Token* quantified_token) : type(type), value('\0'), quantified_token(quantified_token) { }
 };
 
 void print_tokens(const std::vector<Token>& tokens) {
@@ -53,6 +58,9 @@ void print_tokens(const std::vector<Token>& tokens) {
                 break;
             case TokenType::EndOfLine:
                 std::cout << "EndOfLine" << std::endl;
+                break;
+            case TokenType::OneorMore:
+                std::cout << "OneorMore" << std::endl;
                 break;
             
         }
@@ -126,6 +134,18 @@ public:
                 // 行尾锚点
                 tokens.emplace_back(TokenType :: EndOfLine);
             }
+            else if (pattern[i] == '+') {
+                // 量词
+                // 确保前一个标记存在
+                if (!tokens.empty()) {
+                    // 创建一个新的 OneorMore token， 并让他引用前一个 token
+                    tokens.emplace_back(TokenType :: OneorMore, new Token(tokens.back()));
+                }
+                else {
+                    // 如果 '+' 前一个标记不存在，则当作普通字符处理
+                    tokens.emplace_back(TokenType :: Literal, '+');
+                }
+            }
             else {
                 // 普通字符
                 tokens.emplace_back(TokenType :: Literal, pattern[i]);
@@ -183,6 +203,13 @@ private:
         case TokenType::NegativeCharacterGroup:
             std::cout << "NegativeCharacterGroup with char: " << c << " (not in group: " << !token.char_group.at(c) << ")" << std::endl;
             return !token.char_group.at(c);
+        // case TokenType::StartOfLine:             // 不匹配字符
+        //     std::cout << "StartOfLine" << std::endl;
+        // case TokenType::EndOfLine:
+        //     std::cout << "EndOfLine" << std::endl;
+        //case TokenType::OneorMore:                // match_at_posion 特殊处理
+            //std::cout << "OneorMore" << std::endl;
+
         default:
             std::cout << "Unknown token type" << std::endl;
             return false;
@@ -222,6 +249,28 @@ private:
 
                 // 不增加 input_offset，因为 EndOfLine 不占用字符
                 continue;  // 跳过行尾锚点，继续匹配下一个标记
+            }
+            else if (tokens_[i].type == TokenType :: OneorMore) {
+                // 如果是 'OneorMore Handler
+                if (!tokens_[i].quantified_token) {
+                    throw std::runtime_error("OneorMore token must have a quantified token");
+                }
+
+                // 至少匹配一次
+                if (pos + input_offset >= input.size() ||
+                        !match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                    std::cout << "OneorMore Handler" << std::endl;
+                    return false;
+                }
+
+                // 继续匹配多次
+                ++input_offset;
+                while (pos + input_offset < input.size() &&
+                        match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                    ++input_offset;
+                }
+
+                continue;
             }
 
             // 使用 input_offset 而不是 i 计算当前位置的字符
