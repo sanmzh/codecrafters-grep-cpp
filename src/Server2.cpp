@@ -12,6 +12,7 @@ enum class TokenType {
     CharacterGroup, // [] 字符组
     NegativeCharacterGroup, // [^] 否定字符组
     StartOfLine,    // ^ 行首锚点
+    EndOfLine,      // $ 行尾锚点
 };
 
 struct Token {
@@ -49,6 +50,9 @@ void print_tokens(const std::vector<Token>& tokens) {
                 break;
             case TokenType::StartOfLine:
                 std::cout << "StartOfLine" << std::endl;
+                break;
+            case TokenType::EndOfLine:
+                std::cout << "EndOfLine" << std::endl;
                 break;
             
         }
@@ -118,6 +122,10 @@ public:
                 // 行首锚点
                 tokens.emplace_back(TokenType :: StartOfLine);
             }
+            else if (i == pattern.length() - 1 && pattern[i] == '$') {
+                // 行尾锚点
+                tokens.emplace_back(TokenType :: EndOfLine);
+            }
             else {
                 // 普通字符
                 tokens.emplace_back(TokenType :: Literal, pattern[i]);
@@ -186,7 +194,7 @@ private:
         // 计算实际需要占用的字符数量（不包括不占用字符的 token ， 如StartOfLine）
         size_t actual_token_size = 0;
         for (const auto& token : tokens_) {
-            if (token.type != TokenType :: StartOfLine) {
+            if (token.type != TokenType :: StartOfLine && token.type != TokenType :: EndOfLine) {
                 ++actual_token_size;
             }
         }
@@ -205,6 +213,15 @@ private:
 
                 // 不增加 input_offset，因为 StartOfLine 不占用字符
                 continue;  // 跳过行首锚点，继续匹配下一个标记
+            }
+            else if (tokens_[i].type == TokenType :: EndOfLine) {
+                // 如果是行尾锚点，确保当前位置是字符串的末尾
+                if (pos + input_offset != input.size()) {
+                    return false;
+                }
+
+                // 不增加 input_offset，因为 EndOfLine 不占用字符
+                continue;  // 跳过行尾锚点，继续匹配下一个标记
             }
 
             // 使用 input_offset 而不是 i 计算当前位置的字符
