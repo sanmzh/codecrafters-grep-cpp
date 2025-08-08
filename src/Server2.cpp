@@ -138,11 +138,24 @@ public:
                 // 量词
                 // 确保前一个标记存在
                 if (!tokens.empty()) {
+                    // 检查 + 前后是否是同样的字符， 如 ‘ a+a ’ 
+                    // test: echo -n "caaats" | ./your_program.sh -E "ca+at"
+                    if (i + 1 < pattern.length() && pattern[i + 1] == tokens.back().value) {
+                        // 如果是重复的字符，则跳过后面的字符
+                        size_t skip_count = 0;
+                        while (i + 1 + skip_count < pattern.length() &&
+                               pattern[i + 1 + skip_count] == tokens.back().value) {
+                                ++skip_count;
+                        }
+                        // 跳过后面相同的字符
+                        i += skip_count;
+                    }
                     // 创建一个新的 OneorMore token， 并让他引用前一个 token
                     Token last_token = tokens.back();
                     tokens.pop_back();
                     tokens.emplace_back(TokenType :: OneorMore, new Token(last_token));
                 }
+
                 else {
                     // 如果 '+' 前一个标记不存在，则当作普通字符处理
                     tokens.emplace_back(TokenType :: Literal, '+');
@@ -227,6 +240,8 @@ private:
                 ++actual_token_size;
             }
         }
+        std::cout << "actual_token_size: " << actual_token_size << std::endl;
+        std::cout << "input.size(): " << input.size() << std::endl;
 
         if (pos + actual_token_size > input.size()) {
             return false;
