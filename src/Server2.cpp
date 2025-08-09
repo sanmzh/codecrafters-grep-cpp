@@ -151,9 +151,10 @@ public:
                         i += skip_count;
                     }
                     // 创建一个新的 OneorMore token， 并让他引用前一个 token
-                    Token last_token = tokens.back();
-                    tokens.pop_back();
-                    tokens.emplace_back(TokenType :: OneorMore, new Token(last_token));
+                    // 然后移除前一个 token， 避免重复计算
+                    Token* quantified_token = new Token(tokens.back());
+                    tokens.pop_back();  // 移除前一个 token
+                    tokens.emplace_back(TokenType :: OneorMore, quantified_token);
                 }
 
                 else {
@@ -182,6 +183,18 @@ private:
     // 存储分词后的标记集合
     // 这些标记用于后续的模式匹配操作
     std::vector<Token> tokens_;
+
+    // 计算实际需要占用的字符数量
+    size_t calculate_minium_token_size() const {
+        size_t size = 0;
+        for (const auto& token : tokens_) {
+            if (token.type != TokenType::StartOfLine && 
+                    token.type != TokenType::EndOfLine) {
+                ++size;
+            }
+        }
+        return size;
+    }
 
     // bool match_token(const Token& token, char c) const {
     //     switch (token.type) {
@@ -276,7 +289,7 @@ private:
                 // 至少匹配一次
                 if (pos + input_offset >= input.size() ||
                         !match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
-                    std::cout << "OneorMore Handler" << std::endl;
+                    std::cout << "OneorMore at least mattch onece" << std::endl;
                     return false;
                 }
 
@@ -284,6 +297,7 @@ private:
                 ++input_offset;
                 while (pos + input_offset < input.size() &&
                         match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                    std::cerr << "OneorMore match more" << std::endl;
                     ++input_offset;
                 }
 
@@ -298,6 +312,8 @@ private:
             ++input_offset;     // 只有占用字符的 token 才增加 input_offset
         }
 
+        print_tokens(tokens_);
+
         return true;
     }
 
@@ -311,11 +327,17 @@ public:
             // 如果以行首锚点开头，则从字符串的开头开始匹配
             return match_at_position(input, 0);
         }
-        else {
-            for (size_t i = 0; i <= input.length() - tokens_.size(); ++i) {
-                if (match_at_position(input, i)) {
-                    return true;
-                }
+
+        size_t minium_token_length = calculate_minium_token_size();
+        std::cerr << "minium_token_length: " << minium_token_length << std::endl;
+        std::cerr << "input_length: " << input.length() << std::endl;
+        if (minium_token_length == 0 || input.length() < minium_token_length) {
+            return false;
+        }
+
+        for (size_t i = 0; i <= input.length() - minium_token_length; ++i) {
+            if (match_at_position(input, i)) {
+                return true;
             }
         }
 
