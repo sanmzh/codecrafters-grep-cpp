@@ -138,8 +138,17 @@ public:
                 // 量词
                 // 确保前一个标记存在
                 if (!tokens.empty()) {
+                    // 检查 + 后面的字符是否与 + 前面的字符相同
+                    if (i + 1 < pattern.length() && 
+                            tokens.back().type == TokenType :: Literal &&
+                            tokens.back().value == pattern[i + 1]) {
+                        ++i;    // 如果相同，则跳过 + 后字符
+                    }
                     // 创建一个新的 OneorMore token， 并让他引用前一个 token
-                    tokens.emplace_back(TokenType :: OneorMore, new Token(tokens.back()));
+                    // 然后移除前一个 token， 避免重复计算
+                    Token* quantified_token = new Token(tokens.back());
+                    tokens.pop_back();  // 移除前一个 token
+                    tokens.emplace_back(TokenType :: OneorMore, quantified_token);
                 }
                 else {
                     // 如果 '+' 前一个标记不存在，则当作普通字符处理
@@ -167,6 +176,18 @@ private:
     // 存储分词后的标记集合
     // 这些标记用于后续的模式匹配操作
     std::vector<Token> tokens_;
+
+    // 计算实际需要占用的字符数量
+    size_t calculate_minium_token_size() const {
+        size_t size = 0;
+        for (const auto& token : tokens_) {
+            if (token.type != TokenType::StartOfLine && 
+                    token.type != TokenType::EndOfLine) {
+                ++size;
+            }
+        }
+        return size;
+    }
 
     // bool match_token(const Token& token, char c) const {
     //     switch (token.type) {
@@ -218,13 +239,22 @@ private:
 
 
     bool match_at_position(std::string_view input, size_t pos) const {
-        // 计算实际需要占用的字符数量（不包括不占用字符的 token ， 如StartOfLine）
-        size_t actual_token_size = 0;
-        for (const auto& token : tokens_) {
-            if (token.type != TokenType :: StartOfLine && token.type != TokenType :: EndOfLine) {
-                ++actual_token_size;
-            }
-        }
+        // // 计算实际需要占用的字符数量（不包括不占用字符的 token ， 如StartOfLine）
+        // size_t actual_token_size = 0;
+        // for (const auto& token : tokens_) {
+        //     if (token.type != TokenType :: StartOfLine && token.type != TokenType :: EndOfLine) {
+        //         // 对于 OneorMore ，只计算一次，（因为它修饰前一个 token）
+        //         if (token.type == TokenType :: OneorMore) {
+        //             continue; // 跳过
+        //         }
+        //         ++actual_token_size;
+        //     }
+        // }
+
+        size_t actual_token_size = calculate_minium_token_size();
+
+        std::cerr << "actual_token_size: " << actual_token_size << std::endl;
+        std::cerr << "pos: " << pos << std::endl;
 
         if (pos + actual_token_size > input.size()) {
             return false;
@@ -259,7 +289,7 @@ private:
                 // 至少匹配一次
                 if (pos + input_offset >= input.size() ||
                         !match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
-                    std::cout << "OneorMore Handler" << std::endl;
+                    std::cout << "OneorMore at least mattch onece" << std::endl;
                     return false;
                 }
 
@@ -267,6 +297,7 @@ private:
                 ++input_offset;
                 while (pos + input_offset < input.size() &&
                         match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                    std::cerr << "OneorMore match more" << std::endl;
                     ++input_offset;
                 }
 
@@ -281,6 +312,8 @@ private:
             ++input_offset;     // 只有占用字符的 token 才增加 input_offset
         }
 
+        print_tokens(tokens_);
+
         return true;
     }
 
@@ -294,11 +327,17 @@ public:
             // 如果以行首锚点开头，则从字符串的开头开始匹配
             return match_at_position(input, 0);
         }
-        else {
-            for (size_t i = 0; i <= input.length() - tokens_.size(); ++i) {
-                if (match_at_position(input, i)) {
-                    return true;
-                }
+
+        size_t minium_token_length = calculate_minium_token_size();
+        std::cerr << "minium_token_length: " << minium_token_length << std::endl;
+        std::cerr << "input_length: " << input.length() << std::endl;
+        if (minium_token_length == 0 || input.length() < minium_token_length) {
+            return false;
+        }
+
+        for (size_t i = 0; i <= input.length() - minium_token_length; ++i) {
+            if (match_at_position(input, i)) {
+                return true;
             }
         }
 
