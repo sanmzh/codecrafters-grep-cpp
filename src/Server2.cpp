@@ -139,9 +139,7 @@ public:
                 // 确保前一个标记存在
                 if (!tokens.empty()) {
                     // 创建一个新的 OneorMore token， 并让他引用前一个 token
-                    Token last_token = tokens.back();
-                    tokens.pop_back();
-                    tokens.emplace_back(TokenType :: OneorMore, new Token(last_token));
+                    tokens.emplace_back(TokenType :: OneorMore, new Token(tokens.back()));
                 }
                 else {
                     // 如果 '+' 前一个标记不存在，则当作普通字符处理
