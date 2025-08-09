@@ -1,8 +1,8 @@
-#include <iostream>
 #include <string>
 #include <cctype>
 #include <unordered_map>
 #include <vector>
+#include "log.h"
 
 
 enum class TokenType {
@@ -14,6 +14,7 @@ enum class TokenType {
     StartOfLine,    // ^ 行首锚点
     EndOfLine,      // $ 行尾锚点
     OneorMore,       // + 一次或多次
+    ZeroOrOne,       // ? 0次或1次
 };
 
 struct Token {
@@ -62,9 +63,11 @@ void print_tokens(const std::vector<Token>& tokens) {
             case TokenType::OneorMore:
                 std::cout << "OneorMore" << std::endl;
                 break;
+            case TokenType::ZeroOrOne:
+                std::cout << "ZeroOrOne" << std::endl;
+                break;
             
         }
-        std::cout << std::endl;
     }
 }
 
@@ -162,6 +165,19 @@ public:
                     tokens.emplace_back(TokenType :: Literal, '+');
                 }
             }
+            else if (pattern[i] == '?') {
+                // ZeroOrOne
+                if (!tokens.empty()) {
+                    // 创建一个新的 ZeroOrOne token， 并让他引用前一个 token
+                    Token* quantified_token = new Token(tokens.back());
+                    tokens.pop_back();  // 移除前一个 token
+                    tokens.emplace_back(TokenType :: ZeroOrOne, quantified_token);
+                }
+                else {
+                    // 如果 '?' 前一个标记不存在，则当作普通字符处理
+                    tokens.emplace_back(TokenType :: Literal, '?');
+                }
+            }
             else {
                 // 普通字符
                 tokens.emplace_back(TokenType :: Literal, pattern[i]);
@@ -188,8 +204,17 @@ private:
     size_t calculate_minium_token_size() const {
         size_t size = 0;
         for (const auto& token : tokens_) {
-            if (token.type != TokenType::StartOfLine && 
-                    token.type != TokenType::EndOfLine) {
+            if (token.type == TokenType::StartOfLine || 
+                    token.type == TokenType::EndOfLine) {
+                continue;
+            }
+            else if (token.type == TokenType :: ZeroOrOne) {
+                continue;
+            }
+            else if (token.type == TokenType :: OneorMore) {
+                ++size;
+            }
+            else {
                 ++size;
             }
         }
@@ -247,16 +272,12 @@ private:
 
     bool match_at_position(std::string_view input, size_t pos) const {
         // 计算实际需要占用的字符数量（不包括不占用字符的 token ， 如StartOfLine）
-        size_t actual_token_size = 0;
-        for (const auto& token : tokens_) {
-            if (token.type != TokenType :: StartOfLine && token.type != TokenType :: EndOfLine) {
-                ++actual_token_size;
-            }
-        }
-        std::cout << "actual_token_size: " << actual_token_size << std::endl;
-        std::cout << "input.size(): " << input.size() << std::endl;
+        size_t actual_token_size = calculate_minium_token_size();
+        DEBUG_VAR(actual_token_size);
+        DEBUG_VAR(input.size());
 
         if (pos + actual_token_size > input.size()) {
+            DEBUG_LOG_IF (pos + actual_token_size > input.size(), "match_at_position: pos + actual_token_size > input.size()");
             return false;
         }
 
@@ -303,6 +324,23 @@ private:
 
                 continue;
             }
+            else if (tokens_[i].type == TokenType :: ZeroOrOne) {
+                // 如果是 'ZeroOrOne Handler
+                if (!tokens_[i].quantified_token) {
+                    throw std::runtime_error("ZeroOrOne token must have a quantified token");
+                }
+
+                // 零次或一次匹配
+                if (pos + input_offset < input.size() &&
+                        match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                            // 匹配一次
+                            ++input_offset;
+                }
+
+                // 如果不匹配，也接受（零次匹配）
+
+                continue;
+            }
 
             // 使用 input_offset 而不是 i 计算当前位置的字符
             if (!match_token(tokens_[i], input[pos + input_offset])) {
@@ -329,8 +367,8 @@ public:
         }
 
         size_t minium_token_length = calculate_minium_token_size();
-        std::cerr << "minium_token_length: " << minium_token_length << std::endl;
-        std::cerr << "input_length: " << input.length() << std::endl;
+        DEBUG_VAR(minium_token_length);
+        DEBUG_VAR(input.length());
         if (minium_token_length == 0 || input.length() < minium_token_length) {
             return false;
         }
