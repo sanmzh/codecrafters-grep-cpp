@@ -15,6 +15,7 @@ enum class TokenType {
     EndOfLine,      // $ 行尾锚点
     OneorMore,       // + 一次或多次
     ZeroOrOne,       // ? 0次或1次
+    Wildcard,        // . 任意字符
 };
 
 struct Token {
@@ -65,6 +66,9 @@ void print_tokens(const std::vector<Token>& tokens) {
                 break;
             case TokenType::ZeroOrOne:
                 std::cout << "ZeroOrOne" << std::endl;
+                break;
+            case TokenType::Wildcard:
+                std::cout << "Wildcard" << std::endl;
                 break;
             
         }
@@ -178,6 +182,10 @@ public:
                     tokens.emplace_back(TokenType :: Literal, '?');
                 }
             }
+            else if (pattern[i] == '.') {
+                // 任意字符
+                tokens.emplace_back(TokenType :: Wildcard);
+            }
             else {
                 // 普通字符
                 tokens.emplace_back(TokenType :: Literal, pattern[i]);
@@ -251,10 +259,10 @@ private:
             std::cout << "Word with char: " << c << " (isalnum: " << std::isalnum(c) << ")" << std::endl;
             return (std::isalnum(c) || c == '_');
         case TokenType::CharacterGroup:
-            std::cout << "CharacterGroup with char: " << c << " (in group: " << token.char_group.at(c) << ")" << std::endl;
+            std::cout << "CharacterGroup with char: " ;
             return token.char_group.at(c);
         case TokenType::NegativeCharacterGroup:
-            std::cout << "NegativeCharacterGroup with char: " << c << " (not in group: " << !token.char_group.at(c) << ")" << std::endl;
+            std::cout << "NegativeCharacterGroup with char: " ;
             return !token.char_group.at(c);
         // case TokenType::StartOfLine:             // 不匹配字符
         //     std::cout << "StartOfLine" << std::endl;
@@ -262,12 +270,99 @@ private:
         //     std::cout << "EndOfLine" << std::endl;
         //case TokenType::OneorMore:                // match_at_posion 特殊处理
             //std::cout << "OneorMore" << std::endl;
+        case TokenType::Wildcard:                
+            std::cout << "Wildcard with char: " << c << std::endl;
+            return true; // 匹配任意字符
 
         default:
             std::cout << "Unknown token type" << std::endl;
             return false;
     }
 }
+
+    // 计算从指定位置开始的剩余 token 的最小长度
+    size_t caculate_minium_remaining_token_size(size_t start_pos_index) const {
+        size_t size = 0;
+        for (size_t i = start_pos_index; i < tokens_.size(); ++i) {
+            if (tokens_[i].type == TokenType :: StartOfLine ||
+                    tokens_[i].type == TokenType :: EndOfLine) {
+                continue;
+            }
+            else if (tokens_[i].type == TokenType :: ZeroOrOne) {
+                continue;
+            }
+            else if (tokens_[i].type == TokenType :: OneorMore) {
+                ++size;
+            }
+            else {
+                ++size;
+            }
+        }
+        
+        return size;
+    }
+
+    // 尝试匹配剩余的 token
+    bool match_remaining_tokens(std::string_view input, size_t pos, size_t& input_offset, size_t start_token_index) const {
+        size_t temp_offset = input_offset;
+        for (size_t i = start_token_index; i < tokens_.size(); ++i) {
+            if (tokens_[i].type == TokenType :: StartOfLine) {
+                if (pos + temp_offset != 0) {
+                    DEBUG_LOG("StartOfLine not at the beginning of the line");
+                    return false;
+                }
+                continue;
+            }
+            else if (tokens_[i].type == TokenType :: EndOfLine) {
+                if (pos + temp_offset != input.size()) {
+                    DEBUG_LOG("EndOfLine not at the end of the line");
+                    return false;
+                }
+                continue;
+            }
+            else if (tokens_[i].type == TokenType :: OneorMore) {
+                if (!tokens_[i].quantified_token) {
+                    throw std::runtime_error("OneorMore token must have a quantified token");
+                }
+                
+                if (pos + temp_offset >= input.size() ||
+                        !match_token(*tokens_[i].quantified_token, input[pos + temp_offset])) {
+                    DEBUG_LOG("OneorMore token not match");
+                    return false;
+                }
+
+                ++temp_offset;
+                while(pos + temp_offset < input.size() &&
+                        match_token(*tokens_[i].quantified_token, input[pos + temp_offset])) {
+                    ++temp_offset;
+                }
+
+                continue;
+            }
+            else if (tokens_[i].type == TokenType :: ZeroOrOne) {
+                if (!tokens_[i].quantified_token) {
+                    throw std::runtime_error("ZeroOrOne token must have a quantified token");
+                }
+
+                if (pos + temp_offset < input.size() &&
+                        match_token(*tokens_[i].quantified_token, input[pos + temp_offset])) {
+                    ++temp_offset;
+                }
+
+                continue;
+            }
+
+            if (pos + temp_offset >= input.size() ||
+                    !match_token(tokens_[i], input[pos + temp_offset])) {
+                return false;
+            }
+
+            ++temp_offset;
+        }
+
+        input_offset = temp_offset;
+        return true;
+    }
 
 
     bool match_at_position(std::string_view input, size_t pos) const {
@@ -314,12 +409,24 @@ private:
                     return false;
                 }
 
-                // 继续匹配多次
+                // 保存当前匹配的起始位置
+                size_t start_offset = input_offset;
                 ++input_offset;
+
+                // 贪婪匹配， 但要为后续 token 留出足够的空间
+                size_t min_remaining_token_size = caculate_minium_remaining_token_size(i + 1);
+
                 while (pos + input_offset < input.size() &&
-                        match_token(*tokens_[i].quantified_token, input[pos + input_offset])) {
+                        match_token(*tokens_[i].quantified_token, input[pos + input_offset]) &&
+                        (input.size() - (pos + input_offset + 1) >= min_remaining_token_size)) {
                     std::cerr << "OneorMore match more" << std::endl;
                     ++input_offset;
+                }
+
+                // 如果剩余的输入不足以匹配后续的 token，则回溯到之前的位置
+                if (!match_remaining_tokens(input, pos, input_offset, i + 1)) {
+                    // 回溯到只匹配一次的位置
+                    input_offset = start_offset + 1;
                 }
 
                 continue;
