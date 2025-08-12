@@ -1,171 +1,178 @@
+#include <algorithm>
 #include <iostream>
 #include <string>
-#include <stdio.h>
-#include <cstring>
-#include <cctype>
 
-int matchDigit(char* regexp, char* text);
-int matchWord(char* regexp, char* text);
-int matchPlus(char c, char* regexp, char* text);
-int matchOptional(char c, char* regexp, char* text);
+#include "Tokenizer.h"
 
-int matchhere(char* regexp, char* text) {       // 太优雅了
-  
-    std::cout << "Text: " << text << std::endl;
-    std::cout << "RegExp: " << regexp << std::endl;
-    std::cout << std::endl;
-
-    if (regexp[0] == '\0') return 1;
-
-    if (regexp[0] == ' ') return matchhere(regexp + 1, text);
-    if (regexp[0] == '$' && regexp[1] == '\0') return *text == '\0';
-    if (regexp[1] == '+') return matchPlus(regexp[0], regexp + 2, text);
-    if (regexp[0] == '.') return matchhere(regexp + 1, text + 1);
-    if (regexp[1] == '?') return matchOptional(regexp[0], regexp + 2, text);
-    if (regexp[0] == '\\' && regexp[1] == 'd') return matchDigit(regexp + 2, text);
-    if (regexp[0] == '\\' && regexp[1] == 'w') return matchWord(regexp + 2, text);
-    if (*text != '\0' && (regexp[0] == '.' || regexp[0] == *text)) return matchhere(regexp + 1, text + 1);
-
-    if (*text != '\0') return matchhere(regexp, text + 1);
-    return 0;
+bool matchChar(const char &input, const std::string_view &pattern) {
+    std::cerr << "Matching using pattern: " << pattern << std::endl;
+    return pattern.find(input) != std::string::npos;
 }
 
-int matchDigit(char* regexp, char* text) {
-    do {
-        std::cout << "Digit Text: " << text << std::endl;
-        if (isdigit(*text)) return matchhere(regexp, text + 1);
-    } while (*text++ != '\0');
-    return 0;
+bool notMatchChar(const char &input, const std::string_view &pattern) {
+    return pattern.find(input) == std::string::npos;
 }
 
-int matchWord(char* regexp, char* text) {
-    do {
-        std::cout << "Letter Text: " << text << std::endl;
-        if (isalnum(*text) || *text == '_') return matchhere(regexp, text + 1);
-    } while (*text++ != '\0');
-    return 0;
+bool matchDigit(const char &input) {
+    return std::isdigit(input);
 }
 
-int matchPlus(char c, char* regexp, char* text) {
-    std::cout << "Plus Text: " << text << std::endl;
-    std::cout << "Plus RegExp: " << regexp << std::endl;
+bool matchAlphaNumeric(const char &input) {
+    return std::isalnum(input) || input == '_';
+}
 
-    // + 量词要求至少匹配一次
-    if (*text == '\0' || (c != '.' && c != *text)) {
-        return 0;
-    }
-    // 尝试匹配一个或多个
-    do {
-        if (matchhere(regexp, text)) {      // 每次都尝试匹配剩余模式，此处防止无限贪婪匹配
+int matchTokens(std::string::const_iterator input, const std::string::const_iterator &end,
+                std::vector<Token>::const_iterator tokens,
+                const std::vector<Token>::const_iterator &tokensEnd);
+
+// Returns how many characters of input were needed to match, -1 if there is no match
+int matchToken(const std::string::const_iterator &input, const std::string::const_iterator &end, const Token &token) {
+    const auto [type, quantifier, value, subTokens] = token;
+    std::cerr << "= Matching " << *input << " with " << token << std::endl;
+    switch (type) {
+        case Token::LITERAL:
+            return *input == value[0] ? 1 : -1;
+        case Token::ALPHANUM:
+            return matchAlphaNumeric(*input) ? 1 : -1;
+        case Token::DIGIT:
+            return matchDigit(*input) ? 1 : -1;
+        case Token::GROUP:
+            return matchChar(*input, value) ? 1 : -1;
+        case Token::NEG_GROUP:
+            return !matchChar(*input, value) ? 1 : -1;
+        case Token::LINE_END:
+            return -1;
+        case Token::WILDCARD:
             return 1;
-        }
-        ++text; // 尝试匹配下一个字符
-    } while (*text != '\0' && (c == '.' || c == *text));
-
-    return 0;
-}
-
-int matchOptional(char c, char* regexp, char* text) {
-    std::cout << "Optional Text: " << text << std::endl;
-    std::cout << "Optional RegExp: " << regexp << std::endl;
-
-    return c == *text ? matchhere(regexp, text + 1) : matchhere(regexp, text);
-}
-
-int match(char* regexp, char* text) {
-    if (regexp[0] == '^' && regexp[1] == *text) return matchhere(regexp + 1, text);   
-    if (matchhere(regexp, text)) return 1;
-    return 0;
-}
-
-
-bool match_pattern(const std::string& input_line, const std::string& pattern) {
-    std::cout << "pattern : " << pattern << std::endl;
-
-    int length = pattern.length();           
-    char* regexp = new char[length + 1];    
-
-    strcpy(regexp, pattern.c_str());        // copy pattern to char array
-
-    length = input_line.length();
-    char* text = new char[length + 1];
-
-    strcpy(text, input_line.c_str());       // copy input_line to char array
-
-    if (pattern.length() == 1) {            // if pattern is a single character
-        return input_line.find(pattern) != std::string::npos;
-    }
-    else if (pattern[0] == '[' && pattern.back() == ']') {      // if pattern is a character class
-        std::string chars_to_match;
-        bool negate;
-        bool isMatch;
-
-        chars_to_match = pattern.substr(1, pattern.size() - 2);
-        negate = chars_to_match[0] == '^';
-
-        if (negate) {
-            chars_to_match = chars_to_match.substr(1);      // 移除‘^'
-        }
-        std::cout << chars_to_match << std::endl;
-
-        // 对于否定字符类，检查是否存在不在字符集中的字符
-        if (negate) {
-            for (char c : input_line) {
-                if (chars_to_match.find(c) == std::string::npos) {
-                    return true;  // 如果找到不在字符集中的字符，则匹配成功
-                }
+        case Token::LINE_START:
+            return 0;
+        case Token::COLLECTION:
+            for (const auto &subToken: subTokens) {
+                int candidate = matchTokens(input, end, subToken.begin(), subToken.end());
+                if (candidate >= 0) return candidate;
+                std::cerr << "= Matching " << *input << " with " << token << " - new try or no matches" << std::endl;
             }
-            return false;  // 如果所有字符都在字符集中，则匹配失败
-        }
-        else {
-            // 对于正向字符类，检查是否存在在字符集中的字符
-            return input_line.find_first_of(chars_to_match) != std::string::npos;
-        }
-
-    }
-    else if (match(regexp, text) == 1) {
-        return true;
-    }
-    else {
-        throw std::runtime_error("Unhandled pattern " + pattern);
+            return -1;
+        default:
+            throw std::runtime_error("Unexpected token");
     }
 }
 
-int main(int argc, char* argv[]) {
+// Returns how many characters of input were needed to match, -1 if there is no match
+int matchTokens(std::string::const_iterator input, const std::string::const_iterator &end,
+                std::vector<Token>::const_iterator tokens,
+                const std::vector<Token>::const_iterator &tokensEnd) {
+    const std::string::const_iterator inputBegin = input;
+    while (tokens != tokensEnd) {
+        const Token::Type type = tokens->type;
+        const Token::Quantifier quantifier = tokens->quantifier;
+        if (input >= end) {
+            if (type == Token::LINE_END) {
+                return 0;
+            }
+            while (tokens != tokensEnd) {
+                if (tokens->quantifier != Token::Quantifier::ZERO_OR_ONE) {
+                    return -1;
+                }
+                ++tokens;
+            }
+            return 0;
+        }
+        if (type == Token::LINE_START) {
+            ++tokens;
+            continue;
+        }
+        switch (quantifier) {
+            case Token::ONCE: {
+                int match = matchToken(input, end, *tokens);
+                if (match < 0) return -1;
+                input += match;
+                break;
+            }
+            case Token::ONE_OR_MORE: {
+                int nextMatch = matchToken(input, end, *tokens);
+                do {
+                    input += nextMatch;
+                    int candidate = matchTokens(input, end, tokens + 1, tokensEnd);
+                    if (candidate >= 0) return (input - inputBegin) + candidate;
+                    std::cerr << "= +-operator next try" << std::endl;
+                    nextMatch = matchToken(input, end, *tokens);
+                } while (nextMatch > 0 && input < end);
+                return -1;
+            }
+            case Token::ZERO_OR_ONE: {
+                int match = matchToken(input, end, *tokens);
+                if (match > 0) {
+                    input += match;
+                    int candidate = matchTokens(input, end, tokens + 1, tokensEnd);
+                    if (candidate >= 0) return (input - inputBegin) + candidate;
+                    input -= match;
+                }
+                break;
+            }
+            default: {
+                throw std::runtime_error("Unexpected quantifier");
+            }
+        }
+        ++tokens;
+    }
+    return (input - inputBegin);
+}
+
+bool matchTokens(const std::string::const_iterator &input, const std::string::const_iterator &end,
+                 const std::unique_ptr<std::vector<Token> > &tokens) {
+    return matchTokens(input, end, tokens->begin(), tokens->end()) >= 0;
+}
+
+int main(int argc, char *argv[]) {
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
 
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    std::cout << "Logs from your program will appear here" << std::endl;
+    std::cerr << "Input please:" << std::endl;
 
     if (argc != 3) {
         std::cerr << "Expected two arguments" << std::endl;
         return 1;
     }
 
-    std::string flag = argv[1];
-    std::string pattern = argv[2];
+    const std::string flag = argv[1];
+    const std::string pattern = argv[2];
+
+    // First arg: Program path
+    // Second arg: Flag
+    // Third arg: pattern
+    // Argc: argument count
 
     if (flag != "-E") {
         std::cerr << "Expected first argument to be '-E'" << std::endl;
         return 1;
     }
 
-    // Uncomment this block to pass the first stage
-    
-     std::string input_line;
-     std::getline(std::cin, input_line);
+    std::string input_line;
+    std::getline(std::cin, input_line);
 
+    bool result = false;
+    const std::unique_ptr<std::vector<Token> > tokens = Tokenizer::tokenize(pattern);
 
-     try {
-         if (match_pattern(input_line, pattern)) {
-             return 0;
-         } else {
-             return 1;
-         }
-     } catch (const std::runtime_error& e) {
-         std::cerr << e.what() << std::endl;
-         return 1;
-     }
+    try {
+        if ((*tokens)[0].type == Token::LINE_START) {
+            result = matchTokens(input_line.begin(), input_line.end(), tokens);
+        } else {
+            for (std::string::const_iterator it = input_line.begin(); it != input_line.end() && !result; ++it) {
+                std::cerr << "=== New try: starting at character: " << *it << std::endl;
+                result = matchTokens(it, input_line.end(), tokens);
+            }
+        }
+    } catch (const std::exception &e) {
+        std::cerr << "Error: " << e.what() << std::endl;
+        return 1;
+    }
+
+    if (result) {
+        std::cout << "match successful" << std::endl;
+        return 0;
+    } else {
+        return 1;
+    }
 }
