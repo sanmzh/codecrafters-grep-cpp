@@ -143,6 +143,25 @@ bool matchTokens(const std::string::const_iterator &input, const std::string::co
     return matchTokens(input, end, tokens->begin(), tokens->end()) >= 0;
 }
 
+bool processLine(const std::string& input_line, const std::unique_ptr<std::vector<Token> >& tokens) {
+    bool lineMatches = false;
+
+    if ((*tokens)[0].type == Token::LINE_START) {
+        lineMatches = matchTokens(input_line.begin(), input_line.end(), tokens);
+    }
+    else {
+        for (std::string::const_iterator it = input_line.begin(); it != input_line.end() && !lineMatches; ++it) {
+            lineMatches = matchTokens(it, input_line.end(), tokens);
+        }
+    }
+
+    if (lineMatches) {
+        std::cout << input_line << std::endl;
+    }
+
+    return lineMatches;
+}
+
 int main(int argc, char *argv[]) {
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
@@ -168,9 +187,17 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+
+    const std::unique_ptr<std::vector<Token> > tokens = Tokenizer::tokenize(pattern);
+    bool foundMatch = false;
     std::string input_line;
+
+
     if (argc == 3) {
         std::getline(std::cin, input_line);
+        if (processLine(input_line, tokens)) {
+            foundMatch = true;
+        }
     }
     else {
         const std::string filename = argv[3];
@@ -179,31 +206,38 @@ int main(int argc, char *argv[]) {
             std::cerr << "Failed to open file: " << filename << std::endl;
             return 1;
         }
-        std::getline(file, input_line);
+
+        while(std::getline(file, input_line)) {
+            if (processLine(input_line, tokens)) {
+                foundMatch = true;
+            }
+        }
+
         file.close();
     }
 
-    bool result = false;
-    const std::unique_ptr<std::vector<Token> > tokens = Tokenizer::tokenize(pattern);
+    return foundMatch ? 0 : 1;
 
-    try {
-        if ((*tokens)[0].type == Token::LINE_START) {
-            result = matchTokens(input_line.begin(), input_line.end(), tokens);
-        } else {
-            for (std::string::const_iterator it = input_line.begin(); it != input_line.end() && !result; ++it) {
-                std::cerr << "=== New try: starting at character: " << *it << std::endl;
-                result = matchTokens(it, input_line.end(), tokens);
-            }
-        }
-    } catch (const std::exception &e) {
-        std::cerr << "Error: " << e.what() << std::endl;
-        return 1;
-    }
+    // bool result = false;
 
-    if (result) {
-        std::cout << input_line << std::endl;
-        return 0;
-    } else {
-        return 1;
-    }
+    // try {
+    //     if ((*tokens)[0].type == Token::LINE_START) {
+    //         result = matchTokens(input_line.begin(), input_line.end(), tokens);
+    //     } else {
+    //         for (std::string::const_iterator it = input_line.begin(); it != input_line.end() && !result; ++it) {
+    //             std::cerr << "=== New try: starting at character: " << *it << std::endl;
+    //             result = matchTokens(it, input_line.end(), tokens);
+    //         }
+    //     }
+    // } catch (const std::exception &e) {
+    //     std::cerr << "Error: " << e.what() << std::endl;
+    //     return 1;
+    // }
+
+    // if (result) {
+    //     std::cout << input_line << std::endl;
+    //     return 0;
+    // } else {
+    //     return 1;
+    // }
 }
