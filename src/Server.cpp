@@ -2,6 +2,7 @@
 #include <iostream>
 #include <string>
 #include <fstream>
+#include <filesystem>
 
 #include "Tokenizer.h"
 
@@ -181,6 +182,36 @@ bool processLineWithFilename(const std::string& input_line, const std::unique_pt
     return lineMatches;
 }
 
+bool searchDirectory(const std::string& path, const std::unique_ptr<std::vector<Token> >& tokens) {
+    bool foundMatch = false;
+    std::string input_line;
+
+    try {
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(path)) {
+            if (entry.is_regular_file()) {
+                std::ifstream file(entry.path());
+                if (!file.is_open()) {
+                    std::cerr << "Failed to open file: " << entry.path() << std::endl;
+                    continue;
+                }
+
+                while(std::getline(file, input_line)) {
+                    if (processLineWithFilename(input_line, tokens, entry.path().string())) {
+                        foundMatch = true;
+                    }
+                }
+
+                file.close();
+            }
+        }
+    }
+    catch (const std::filesystem::filesystem_error& e) {
+        std::cerr << "Filesystem error" << e.what() << std::endl;
+    }
+
+    return foundMatch;
+}
+
 int main(int argc, char *argv[]) {
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
@@ -193,8 +224,19 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    const std::string flag = argv[1];
-    const std::string pattern = argv[2];
+    // 检查是否有 -r 标志
+    bool recursive = false;
+    int patternIndex = 2;
+    int fileStartIndex = 3;
+
+    if (std::string(argv[1]) == "-r") {
+        recursive = true;
+        patternIndex = 3;
+        fileStartIndex = 4;
+    }
+
+    const std::string flag = argv[patternIndex - 1];
+    const std::string pattern = argv[patternIndex];
 
     // First arg: Program path
     // Second arg: Flag
@@ -220,29 +262,40 @@ int main(int argc, char *argv[]) {
     }
     else {
         bool sigleFile = (argc == 4);
-
-        for (int i = 3; i < argc; ++i) {
-            const std::string filename = argv[i];
-            std::ifstream file(filename);
+        if (sigleFile) {
+            std::ifstream file(argv[fileStartIndex]);
             if (!file.is_open()) {
-                std::cerr << "Failed to open file: " << filename << std::endl;
-                continue;
+                std::cerr << "Failed to open file: " << argv[fileStartIndex] << std::endl;
+                return 1;
             }
+            while (std::getline(file, input_line)) {
+                if (processLine(input_line, tokens)) {
+                    foundMatch = true;
+                }
+            }
+        }
+        else {
+           for (int i = fileStartIndex; i < argc; ++i) {
+            const std::string path = argv[i];
+            if (recursive) {
+                foundMatch |= searchDirectory(path, tokens);
+            }
+            else {
+                std::ifstream file(path);
+                if (!file.is_open()) {
+                    std::cerr << "Failed to open file: " << path << std::endl;
+                    continue;
+                }
 
-            while(std::getline(file, input_line)) {
-                if (sigleFile) {
-                    if (processLine(input_line, tokens)) {
+                while (std::getline(file, input_line)) {
+                    if (processLineWithFilename(input_line, tokens, path)) {
                         foundMatch = true;
                     }
                 }
-                else {
-                    if (processLineWithFilename(input_line, tokens, filename)) {
-                        foundMatch = true;
-                    }
-                } 
-            }
 
-            file.close();
+                file.close();
+                }
+            }
         }
     }
 
