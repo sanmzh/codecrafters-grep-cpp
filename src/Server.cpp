@@ -162,6 +162,25 @@ bool processLine(const std::string& input_line, const std::unique_ptr<std::vecto
     return lineMatches;
 }
 
+bool processLineWithFilename(const std::string& input_line, const std::unique_ptr<std::vector<Token> >& tokens, const std::string& filename) {
+    bool lineMatches = false;
+
+    if ((*tokens)[0].type == Token::LINE_START) {
+        lineMatches = matchTokens(input_line.begin(), input_line.end(), tokens);
+    }
+    else {
+        for (std::string::const_iterator it = input_line.begin(); it != input_line.end() && !lineMatches; ++it) {
+            lineMatches = matchTokens(it, input_line.end(), tokens);
+        }
+    }
+
+    if (lineMatches) {
+        std::cout << filename << ":" << input_line << std::endl;
+    }
+
+    return lineMatches;
+}
+
 int main(int argc, char *argv[]) {
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
@@ -169,8 +188,8 @@ int main(int argc, char *argv[]) {
 
     std::cerr << "Input please:" << std::endl;
 
-    if (argc != 3 && argc != 4) {
-        std::cerr << "Expected two arguments" << std::endl;
+    if (argc < 3) {
+        std::cerr << "Expected at least two arguments" << std::endl;
         return 1;
     }
 
@@ -200,20 +219,31 @@ int main(int argc, char *argv[]) {
         }
     }
     else {
-        const std::string filename = argv[3];
-        std::ifstream file(filename);
-        if (!file.is_open()) {
-            std::cerr << "Failed to open file: " << filename << std::endl;
-            return 1;
-        }
+        bool sigleFile = (argc == 4);
 
-        while(std::getline(file, input_line)) {
-            if (processLine(input_line, tokens)) {
-                foundMatch = true;
+        for (int i = 3; i < argc; ++i) {
+            const std::string filename = argv[i];
+            std::ifstream file(filename);
+            if (!file.is_open()) {
+                std::cerr << "Failed to open file: " << filename << std::endl;
+                continue;
             }
-        }
 
-        file.close();
+            while(std::getline(file, input_line)) {
+                if (sigleFile) {
+                    if (processLine(input_line, tokens)) {
+                        foundMatch = true;
+                    }
+                }
+                else {
+                    if (processLineWithFilename(input_line, tokens, filename)) {
+                        foundMatch = true;
+                    }
+                } 
+            }
+
+            file.close();
+        }
     }
 
     return foundMatch ? 0 : 1;
