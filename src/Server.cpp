@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <iostream>
 #include <string>
+#include <fstream>
 
 #include "Tokenizer.h"
 
@@ -91,6 +92,8 @@ int matchTokens(std::string::const_iterator input, const std::string::const_iter
             }
             case Token::ONE_OR_MORE: {
                 int nextMatch = matchToken(input, end, *tokens);
+                if (nextMatch < 0) return -1;
+
                 do {
                     input += nextMatch;
                     int candidate = matchTokens(input, end, tokens + 1, tokensEnd);
@@ -109,6 +112,22 @@ int matchTokens(std::string::const_iterator input, const std::string::const_iter
                     input -= match;
                 }
                 break;
+            }
+            case Token::ZERO_OR_MORE: {
+                // 首先尝试匹配零次
+                int candidate = matchTokens(input, end, tokens + 1, tokensEnd);
+                if (candidate >= 0) return candidate;
+
+                // 如果跳过不成功，尝试匹配一或多次
+                int nextMatch = matchToken(input, end, *tokens);
+                while (nextMatch > 0 && input < end) {
+                    input += nextMatch;
+                    candidate = matchTokens(input, end, tokens + 1, tokensEnd);
+                    if (candidate >= 0) return (input - inputBegin) + candidate;
+                    std::cerr << "= *-operator next try" << std::endl;
+                    nextMatch = matchToken(input, end, *tokens);
+                }
+                return -1;
             }
             default: {
                 throw std::runtime_error("Unexpected quantifier");
@@ -131,7 +150,7 @@ int main(int argc, char *argv[]) {
 
     std::cerr << "Input please:" << std::endl;
 
-    if (argc != 3) {
+    if (argc != 3 && argc != 4) {
         std::cerr << "Expected two arguments" << std::endl;
         return 1;
     }
@@ -150,7 +169,19 @@ int main(int argc, char *argv[]) {
     }
 
     std::string input_line;
-    std::getline(std::cin, input_line);
+    if (argc == 3) {
+        std::getline(std::cin, input_line);
+    }
+    else {
+        const std::string filename = argv[3];
+        std::ifstream file(filename);
+        if (!file.is_open()) {
+            std::cerr << "Failed to open file: " << filename << std::endl;
+            return 1;
+        }
+        std::getline(file, input_line);
+        file.close();
+    }
 
     bool result = false;
     const std::unique_ptr<std::vector<Token> > tokens = Tokenizer::tokenize(pattern);
@@ -170,7 +201,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (result) {
-        std::cout << "match successful" << std::endl;
+        std::cout << input_line << std::endl;
         return 0;
     } else {
         return 1;

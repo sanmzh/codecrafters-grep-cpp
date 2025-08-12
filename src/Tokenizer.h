@@ -26,7 +26,8 @@ struct Token {
     enum Quantifier { 
         ONCE,         // 出现一次
         ZERO_OR_ONE,  // 出现0次或1次
-        ONE_OR_MORE   // 出现1次或多次
+        ONE_OR_MORE,   // 出现1次或多次
+        ZERO_OR_MORE    // 出现0次或多次
     };
 
     Type type;                                    // Token类型

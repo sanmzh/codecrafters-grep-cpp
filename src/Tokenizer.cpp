@@ -120,6 +120,10 @@ std::unique_ptr<std::vector<Token> > Tokenizer::tokenize(const std::string &inpu
                 tokens.back().quantifier = Token::ZERO_OR_ONE;
                 break;
             }
+            // 处理量词
+            case '*': {
+                tokens.back().quantifier = Token::ZERO_OR_MORE;
+            }
             // 处理通配符
             case '.': {
                 tokens.emplace_back(Token::WILDCARD);
@@ -172,6 +176,8 @@ const char* quantifierToString(const Token::Quantifier q) {
         case Token::ZERO_OR_ONE: return "ZERO_OR_ONE";
         // 当量词为ONE_OR_MORE时，返回字符串"ONE_OR_MORE"
         case Token::ONE_OR_MORE: return "ONE_OR_MORE";
+        // 当量词为ZERO_OR_MORE时，返回字符串"ZERO_OR_MORE"
+        case Token::ZERO_OR_MORE: return "ZERO_OR_MORE";
         // 默认情况，返回字符串"UNKNOWN"
         default: return "UNKNOWN";
     }
